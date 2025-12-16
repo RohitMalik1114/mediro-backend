@@ -1,13 +1,11 @@
-import express from 'express'
 import dotenv from 'dotenv'
+dotenv.config() // ✅ MUST BE FIRST
+
+import express from 'express'
 import cors from 'cors'
 import connectDB from './src/config/db.js'
 import authRoutes from './src/routes/auth.routes.js'
 import chatRoutes from './src/routes/chat.routes.js'
-
-
-
-dotenv.config()
 
 const app = express()
 
@@ -19,12 +17,10 @@ app.get('/', (req, res) => {
 })
 
 app.use('/auth', authRoutes)
+app.use('/chat', chatRoutes)
 
 connectDB()
 
 app.listen(process.env.PORT, () => {
   console.log(`🚀 Mediro Backend running on port ${process.env.PORT}`)
-
-app.use('/chat', chatRoutes)
-
 })

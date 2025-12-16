@@ -1,61 +1,91 @@
 import Chat from '../models/Chat.js'
-import { geminiModel } from '../utils/gemini.js'
+import { getGeminiModel } from '../utils/gemini.js'
 
 const SYSTEM_PROMPT = `
 You are Mediro, a medical AI assistant.
 
-Rules:
-- Do NOT diagnose diseases
-- Give general health guidance
-- Suggest consulting a doctor when symptoms are serious
-- Always include a medical disclaimer
+STRICT RULES:
+- You must NOT diagnose diseases
+- You must NOT prescribe medicines
+- Give only general health guidance
+- Suggest consulting a doctor for serious or persistent symptoms
+- Always include a medical disclaimer at the end of every response
 `
 
 export const chatWithBot = async (req, res) => {
   try {
-    const userId = req.user.id
+    // ✅ SAFE userId extraction (JWT compatible)
+    const userId = req.user?.id || req.user?._id || req.userId
+
+    if (!userId) {
+      console.error('CHAT ERROR: Missing userId', req.user)
+      return res.status(401).json({ message: 'Unauthorized' })
+    }
+
     const { message } = req.body
 
-    if (!message) {
+    if (!message || typeof message !== 'string') {
       return res.status(400).json({ message: 'Message is required' })
     }
 
-    // Save user message
-    await Chat.create({
-      user: userId,
-      role: 'user',
-      message
-    })
-
-    // Get recent history
+    // 🔹 Fetch last messages BEFORE saving current one
     const history = await Chat.find({ user: userId })
       .sort({ createdAt: -1 })
-      .limit(6)
-      .sort({ createdAt: 1 })
+      .limit(5)
+      .lean()
+
+    const conversation = history
+      .reverse()
+      .map(h => `${h.role === 'user' ? 'User' : 'Bot'}: ${h.message}`)
+      .join('\n')
 
     const prompt = `
 ${SYSTEM_PROMPT}
 
-Conversation:
-${history.map(h => `${h.role}: ${h.message}`).join('\n')}
+Conversation so far:
+${conversation}
 
 User: ${message}
 Bot:
 `
 
+    // 🔹 Call Gemini safely
+    const geminiModel = getGeminiModel()
     const result = await geminiModel.generateContent(prompt)
-    const reply = result.response.text()
 
-    // Save bot reply
-    await Chat.create({
-      user: userId,
-      role: 'bot',
-      message: reply
-    })
+    let reply = result?.response?.text?.()
 
-    res.json({ reply })
+    if (!reply) {
+      throw new Error('Empty response from Gemini')
+    }
+
+    // 🔹 Force disclaimer (in case model forgets)
+    if (!reply.toLowerCase().includes('not a medical professional')) {
+      reply +=
+        '\n\n⚠️ *Disclaimer: I am not a medical professional. This information is for educational purposes only. Please consult a qualified healthcare provider for medical advice.*'
+    }
+
+    // 🔹 Save both messages AFTER successful response
+    await Chat.create([
+      {
+        user: userId,
+        role: 'user',
+        message
+      },
+      {
+        user: userId,
+        role: 'bot',
+        message: reply
+      }
+    ])
+
+    return res.json({ reply })
   } catch (err) {
     console.error('CHAT ERROR:', err)
-    res.status(500).json({ message: 'Server error' })
+
+    return res.status(500).json({
+      message:
+        'The medical assistant is temporarily unavailable. Please try again later.'
+    })
   }
 }
