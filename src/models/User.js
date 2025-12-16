@@ -3,14 +3,10 @@ import mongoose from 'mongoose'
 const userSchema = new mongoose.Schema(
   {
     email: {
-      type: String,
-      sparse: true,
-      unique: true
+      type: String
     },
     phone: {
-      type: String,
-      sparse: true,
-      unique: true
+      type: String
     },
     provider: {
       type: String,
@@ -25,6 +21,17 @@ const userSchema = new mongoose.Schema(
     }
   },
   { timestamps: true }
+)
+
+// Create partial unique indexes to avoid uniqueness conflicts on missing/null fields
+userSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: { $type: 'string' } } }
+)
+
+userSchema.index(
+  { phone: 1 },
+  { unique: true, partialFilterExpression: { phone: { $type: 'string' } } }
 )
 
 export default mongoose.model('User', userSchema)

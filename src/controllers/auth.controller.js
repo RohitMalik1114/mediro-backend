@@ -71,11 +71,11 @@ export const verifyOtp = async (req, res) => {
     )
 
     if (!user) {
-      user = await User.create({
-        email: email || null,
-        phone: phone || null,
-        provider: email ? 'email' : 'phone' // ✅ THIS LINE FIXES EVERYTHING
-      })
+      const createPayload = { provider: email ? 'email' : 'phone' }
+      if (email) createPayload.email = email
+      if (phone) createPayload.phone = phone
+
+      user = await User.create(createPayload)
     }
 
     await record.deleteOne()
