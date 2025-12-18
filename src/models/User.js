@@ -10,7 +10,7 @@ const userSchema = new mongoose.Schema(
     },
     provider: {
       type: String,
-      enum: ['email', 'phone'],
+      enum: ['email', 'phone' , 'google'],
       required: true
     },
     otp: String,
